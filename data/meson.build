@@ -1,19 +1,62 @@
-# Install the .desktop file that tells GDM about the GNOME session
+# Install the .desktop files that tell GDM about the GNOME session
 
-i18n.merge_file(
-  type: 'desktop',
-  input: configure_file(
-    input: 'gnome.desktop.in.in',
-    output: '@BASENAME@',
+wayland_desktops = [
+  'gnome',
+  'gnome-wayland',
+]
+foreach name : wayland_desktops
+  desktop = name + '.desktop'
+  desktop_in = configure_file(
+    input: desktop + '.in.in',
+    output: desktop + '.in',
     configuration: {
       'bindir': session_bindir,
     },
-  ),
-  output: '@BASENAME@',
-  po_dir: po_dir,
-  install: true,
-  install_dir: session_datadir / 'wayland-sessions',
-)
+  )
+  i18n.merge_file(
+    type: 'desktop',
+    input: desktop_in,
+    output: desktop,
+    po_dir: po_dir,
+    install: true,
+    install_dir: session_datadir / 'wayland-sessions',
+  )
+endforeach
+
+if have_x11
+  xorg_desktops = [
+    'gnome',
+    'gnome-xorg',
+  ]
+  foreach name : xorg_desktops
+    desktop = name + '.desktop'
+
+    # 'gnome' target name is already used for wayland desktop,
+    # use 'gnome-copy' and on meson_post_install
+    # modify its name to 'gnome' again
+    if name == 'gnome'
+      target_name = 'gnome-copy'
+    else
+      target_name = name
+    endif
+
+    desktop_in = configure_file(
+      input: desktop + '.in.in',
+      output: target_name + '.desktop.in',
+      configuration: {
+        'bindir': session_bindir,
+      },
+    )
+    i18n.merge_file(
+      type: 'desktop',
+      input: desktop_in,
+      output: target_name + '.desktop',
+      po_dir: po_dir,
+      install: true,
+      install_dir: session_datadir / 'xsessions',
+    )
+  endforeach
+endif
 
 # Next, let's install the necessary systemd scaffolding
 
@@ -42,6 +85,8 @@ foreach service: systemd_service
 endforeach
 
 systemd_target = [
+  'gnome-session-wayland@.target',
+  'gnome-session-wayland.target',
   'gnome-session@.target',
   'gnome-session.target',
   'gnome-session-basic-services.target',
@@ -53,6 +98,12 @@ systemd_target = [
   'gnome-session-x11-services.target',
   'gnome-session-x11-services-ready.target',
 ]
+if have_x11
+  systemd_target += [
+    'gnome-session-x11@.target',
+    'gnome-session-x11.target',
+  ]
+endif
 
 install_data(
   systemd_target,
